@@ -1,0 +1,28 @@
+{
+  "name": "@vernjs/react",
+  "version": "1.1.1",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "src",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/a-man-called-q/vern.git",
+    "directory": "packages/react"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": "./src/index.tsx",
+  "dependencies": {
+    "@vernjs/sdk": "1.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@tanstack/react-router": "1.172.1"
+  }
+}

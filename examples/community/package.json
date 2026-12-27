@@ -1,0 +1,13 @@
+{
+  "name": "@example/vern-plugin-audit",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "vern-plugin"
+  ],
+  "files": [
+    "vern.json",
+    "vern.mjs"
+  ]
+}

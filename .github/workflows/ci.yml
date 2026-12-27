@@ -1,0 +1,25 @@
+name: Platform
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        ports: ['5432:5432']
+        env:
+          POSTGRES_PASSWORD: fixture
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: moonrepo/setup-toolchain@v0
+        with:
+          auto-install: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: moon run workspace:check workspace:test
+      - run: bun run test
+        env:
+          VERN_TEST_POSTGRES: postgres://postgres:fixture@localhost:5432/postgres
+      - run: bun run release:check

@@ -1,0 +1,22 @@
+{
+  "id": "catalog",
+  "version": "1.0.0",
+  "sdk": 1,
+  "description": "Stock management for tenant operators",
+  "requires": ["storage.records@1", "web.router@1"],
+  "provides": ["catalog.items@1"],
+  "services": {
+    "products": { "fields": { "sku": "string", "price": "number", "available": "boolean" } }
+  },
+  "apps": { "inventory": { "scope": "organization", "links": ["products"] } },
+  "roles": {
+    "stockist": {
+      "scope": "organization",
+      "permissions": ["inventory:open", "products:read", "products:create", "products:update"]
+    }
+  },
+  "generators": { "item": { "fields": { "sku": "string", "quantity": "number" } } },
+  "guides": {
+    "usage": "Assign the stockist role within an organization. Use the item generator for a separate stock ledger."
+  }
+}

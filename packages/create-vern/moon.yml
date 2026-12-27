@@ -1,0 +1,3 @@
+id: create-vern
+language: typescript
+dependsOn: ["cli"]

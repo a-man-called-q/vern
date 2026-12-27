@@ -1,18 +1,31 @@
 {
-	"name": "vern",
-	"private": true,
-	"packageManager": "bun@1.4.2",
-	"scripts": {
-		"setup": "vern setup",
-		"project:rename": "vern project:rename",
-		"project:update": "bunx @tsanyqudsi/vern@latest project:update",
-		"project:stack": "vern project:stack",
-		"project:doctor": "vern project:doctor",
-		"zitadel:app": "vern zitadel:app",
-		"zitadel:service-account": "vern zitadel:service-account"
-	},
-	"devDependencies": {
-		"@tsanyqudsi/vern": "^0.1.0"
-	},
-	"workspaces": ["apps/*", "packages/*"]
+  "name": "vern-platform",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "workspaces": [
+    "packages/*",
+    "plugins/*"
+  ],
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test tests",
+    "format": "biome format --write .",
+    "vern": "bun packages/cli/src/bin.ts",
+    "create:app": "bun packages/create-vern/src/bin.ts",
+    "mcp": "bun packages/mcp/src/bin.ts",
+    "release:check": "bun scripts/release.ts",
+    "upgrade:local": "bun scripts/local-upgrade.ts",
+    "create:local": "bun scripts/release.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.12",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/bun": "1.5.0",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.66.1",
+    "typescript": "7.1.2"
+  }
 }

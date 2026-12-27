@@ -1,0 +1,14 @@
+{
+  "formatter": { "indentStyle": "space", "lineWidth": 104 },
+  "javascript": { "formatter": { "semicolons": "asNeeded" } },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.tsx",
+      "**/*.json",
+      "!!**/node_modules",
+      "!!**/.scratch",
+      "!!**/.moon/cache"
+    ]
+  }
+}

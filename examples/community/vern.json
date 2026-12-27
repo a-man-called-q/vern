@@ -1,0 +1,7 @@
+{
+  "id": "audit",
+  "version": "1.0.0",
+  "sdk": 1,
+  "description": "Generate a typed event stream for this workspace",
+  "requires": ["storage.records@1"]
+}

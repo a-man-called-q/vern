@@ -1,0 +1,3 @@
+id: access
+language: typescript
+dependsOn: ["sdk"]

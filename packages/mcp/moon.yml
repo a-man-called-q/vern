@@ -1,0 +1,3 @@
+id: mcp
+language: typescript
+dependsOn: ["core", "sdk"]

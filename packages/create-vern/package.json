@@ -1,0 +1,28 @@
+{
+  "name": "create-vern",
+  "version": "1.1.1",
+  "license": "MIT",
+  "type": "module",
+  "files": [
+    "src",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/a-man-called-q/vern.git",
+    "directory": "packages/create-vern"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": "./src/index.ts",
+  "bin": {
+    "create-vern": "src/bin.ts"
+  },
+  "dependencies": {
+    "@vernjs/cli": "1.1.1"
+  }
+}

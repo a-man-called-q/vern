@@ -1,0 +1,3 @@
+id: core
+language: typescript
+dependsOn: ["sdk", "plugin-stack"]
