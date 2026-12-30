@@ -1,3 +1,3 @@
 id: runtime
 language: typescript
-dependsOn: ["access", "sdk"]
+dependsOn: ["access", "sdk", "database", "workflow"]

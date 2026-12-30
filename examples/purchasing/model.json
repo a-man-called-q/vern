@@ -1,0 +1,87 @@
+{
+  "version": "0.6",
+  "config": {
+    "techs": [],
+    "tags": [],
+    "scopes": [],
+    "roots": [],
+    "styles": []
+  },
+  "elements": [
+    {
+      "kind": "system",
+      "id": "erp",
+      "name": "ERP"
+    },
+    {
+      "kind": "container",
+      "id": "erp.purchasing",
+      "parent": "erp",
+      "name": "Purchasing",
+      "role": "app"
+    },
+    {
+      "kind": "container",
+      "id": "erp.purchases",
+      "parent": "erp",
+      "name": "Purchases",
+      "role": "service",
+      "paradigms": ["procedural"]
+    },
+    {
+      "kind": "component",
+      "id": "erp.purchases.procurement",
+      "parent": "erp.purchases",
+      "name": "Procurement",
+      "description": "Records supplier orders."
+    },
+    {
+      "kind": "code",
+      "id": "erp.purchases.procurement.purchase",
+      "parent": "erp.purchases.procurement",
+      "name": "Purchase",
+      "description": "A purchase measured in kilograms.",
+      "form": "record",
+      "fields": [
+        {
+          "id": "supplier",
+          "type": {
+            "primitive": "string"
+          }
+        },
+        {
+          "id": "weight",
+          "type": {
+            "primitive": "float"
+          }
+        },
+        {
+          "id": "received",
+          "type": {
+            "primitive": "bool"
+          }
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "id": "submit",
+      "from": "erp.purchasing",
+      "to": "erp.purchases",
+      "op": "call",
+      "category": "interaction",
+      "label": "Submit purchase",
+      "data": [
+        {
+          "dir": "push",
+          "type": {
+            "ref": "erp.purchases.procurement.purchase"
+          }
+        }
+      ]
+    }
+  ],
+  "flows": [],
+  "environments": []
+}

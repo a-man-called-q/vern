@@ -1,3 +1,3 @@
 id: react
 language: typescript
-dependsOn: ["sdk"]
+dependsOn: ["sdk", "ui"]

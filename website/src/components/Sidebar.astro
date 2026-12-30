@@ -1,0 +1,22 @@
+---
+import SidebarPersister from "@astrojs/starlight/components/SidebarPersister.astro"
+import SidebarRestorePoint from "@astrojs/starlight/components/SidebarRestorePoint.astro"
+import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro'
+import {BookOpen, Rocket, Layers, SquareTerminal, Fingerprint, Building2, Database, Workflow, PanelsTopLeft, CloudUpload, Blocks, CodeXml, Bot, Cable, Braces, Files, ShoppingCart, Network, ChevronDown} from '@lucide/astro'
+const icons={home:BookOpen,quickstart:Rocket,concepts:Layers,cli:SquareTerminal,auth:Fingerprint,tenants:Building2,data:Database,workflows:Workflow,ui:PanelsTopLeft,deployment:CloudUpload,plugins:Blocks,runtime:CodeXml,ai:Bot,mcp:Cable,api:Braces,recipes:Files,erp:ShoppingCart,dim:Network}
+const {sidebar}=Astro.locals.starlightRoute
+---
+<SidebarPersister>
+<div class="vern-menu">
+{sidebar.map(group=>group.type==='group'&&<details open>
+ <summary>{group.label}<ChevronDown size={15}/></summary>
+ <SidebarRestorePoint/>
+ {group.entries.map(item=>{
+   if(item.type!=='link')return null
+   const Icon=icons[item.href.split('/').filter(Boolean).at(-1)]??icons.home
+   return <a href={item.href} aria-current={item.isCurrent?'page':undefined}><Icon size={17} strokeWidth={1.7}/>{item.label}</a>
+ })}
+</details>)}
+</div>
+</SidebarPersister>
+<div class="md:sl-hidden"><MobileMenuFooter/></div>

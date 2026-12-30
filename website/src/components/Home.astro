@@ -1,0 +1,24 @@
+---
+import {ArrowRight,ArrowUpRight,Layers,Blocks,Bot,SquareTerminal} from '@lucide/astro'
+import Stack from './Stack.astro'
+const en=Astro.currentLocale==='en'||Astro.url.pathname.startsWith('/en')
+const base=en?'/en/':'/'
+const cards=[
+ [Layers,'concepts',en?'Core concepts':'Konsep dasar',en?'See how the gateway connects your apps and services.':'Kenali hubungan antara gateway, aplikasi, dan layanan.'],
+ [Blocks,'plugins',en?'Build a plugin':'Membuat plugin',en?'Package services, screens and permissions in a manifest.':'Gabungkan layanan, tampilan, dan izin dalam satu manifest.'],
+ [Bot,'ai',en?'Connect an AI agent':'Integrasi AI agent',en?'Stream replies and call tools with tenant permissions.':'Hubungkan model AI ke tool sesuai izin pengguna.']
+]
+---
+<div class="not-content landing">
+ <section class="hero-vern">
+ <div>
+ <div class="flag"><span></span>Developer preview</div>
+ <h1 id="_top">{en?'Vern documentation':'Dokumentasi Vern'}</h1>
+ <p>{en?'Build multi-tenant apps with Bun, Hono, and TanStack Start. Manage access, add plugins, and run AI agents in one workspace.':'Bangun aplikasi multi-tenant dengan Bun, Hono, dan TanStack Start. Kelola akses, pasang plugin, dan jalankan AI agent di satu workspace.'}</p>
+ <div class="hero-links"><a href={base+'quickstart/'}>{en?'Quickstart':'Mulai cepat'}<ArrowRight size={17}/></a><a href={base+'cli/'}><SquareTerminal size={17}/>{en?'CLI reference':'Referensi CLI'}</a></div>
+ </div>
+ <Stack/>
+ </section>
+ <h2>{en?'Explore Vern':'Jelajahi Vern'}</h2>
+ <div class="guide-grid">{cards.map(([Icon,path,title,text])=><a href={base+path+'/'}><div><span><Icon size={22}/></span><ArrowUpRight size={18}/></div><strong>{title}</strong><p>{text}</p></a>)}</div>
+</div>

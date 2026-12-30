@@ -12,5 +12,14 @@
     "types": ["bun"],
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
-  "include": ["packages", "plugins", "tests", "scripts", "examples"]
+  "include": [
+    "packages",
+    "plugins",
+    "tests",
+    "scripts",
+    "examples",
+    "playground",
+    "stories",
+    ".storybook"
+  ]
 }

@@ -69,6 +69,9 @@ export async function upgrade(
       mkdirSync(join(temp, "backup"))
       for (const key of keys) {
         const dir = "vendor/" + key
+        if (!existsSync(dir) && !existsSync(dir + ".tgz")) continue
+        if (lstatSync(dir).isSymbolicLink() || lstatSync(dir + ".tgz").isSymbolicLink())
+          throw Error("Unexpected vendor symlink")
         const archive = new Bun.Archive(await Bun.file(dir + ".tgz").arrayBuffer())
         const originals = await archive.files()
         for (const file of new Bun.Glob("**/*").scanSync({ cwd: dir, dot: true, onlyFiles: true })) {
@@ -82,7 +85,7 @@ export async function upgrade(
         }
       }
       for (const path of keys.flatMap((k) => [k, k + ".tgz"])) {
-        renameSync("vendor/" + path, join(temp, "backup", path))
+        if (existsSync("vendor/" + path)) renameSync("vendor/" + path, join(temp, "backup", path))
         moved.push(path)
         renameSync(join(temp, path), "vendor/" + path)
       }
@@ -111,7 +114,8 @@ export async function upgrade(
   } catch (err) {
     for (const path of moved.reverse()) {
       if (existsSync("vendor/" + path)) renameSync("vendor/" + path, join(temp, path))
-      renameSync(join(temp, "backup", path), "vendor/" + path)
+      if (existsSync(join(temp, "backup", path)))
+        renameSync(join(temp, "backup", path), "vendor/" + path)
     }
     for (const [path, before] of previous)
       if (before) writeFileSync(path, before)

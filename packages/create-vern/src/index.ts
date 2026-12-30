@@ -1,2 +1,4 @@
 import { main } from "@vernjs/cli"
-export const createVern = (args: string[]) => main(["init", ...args])
+import { resolve } from "node:path"
+export const createVern = (args: string[]) =>
+  main(["init", ...args], resolve(import.meta.dir, "../starters"))

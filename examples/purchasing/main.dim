@@ -1,0 +1,23 @@
+dim "0.6";
+
+system erp "ERP" {
+  container purchasing "Purchasing" { role app; }
+  container purchases "Purchases" {
+    role service;
+    paradigm procedural;
+    component procurement "Procurement" {
+      description "Records supplier orders.";
+      record purchase "Purchase" {
+        description "A purchase measured in kilograms.";
+        field supplier: string;
+        field weight: float;
+        field received: bool;
+      }
+    }
+  }
+}
+
+submit: erp.purchasing -> erp.purchases "Submit purchase" {
+  op call;
+  data push erp.purchases.procurement.purchase;
+}

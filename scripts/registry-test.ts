@@ -64,30 +64,62 @@ async function cli(fail: boolean, ...args: string[]) {
   return stdout + stderr
 }
 try {
-  const payload: Record<string, string> = {}
-  for (const key of ["vern.json", "vern.mjs", "package.json"])
-    payload["package/" + key] = readFileSync("examples/community/" + key, "utf8")
-  const plugin = await new Bun.Archive(payload, { compress: "gzip" }).bytes()
-  blobs.set(community, plugin)
-  assert.match(await cli(true, "install", community), /Executable plugin/)
-  assert.match(await cli(false, "search", "audit"), /vern-plugin-audit/)
-  assert.match(await cli(false, "review", community), /contribute/)
-  const trusted = ["install", community, "--trust", integrity(plugin)]
-  await cli(false, ...trusted)
-  assert(!(await Bun.file(cwd + "/plugins/audit.json").exists()))
-  await cli(false, ...trusted, "--apply")
-  assert.match(await cli(false, "inspect"), /install for sample/)
-  pluginVersion = "1.1.0"
-  for (const key of ["package/package.json", "package/vern.json"]) {
-    payload[key] = JSON.stringify({ ...JSON.parse(payload[key]), version: pluginVersion })
+  const onlyUpgrade = process.argv[3] === "--upgrade-only"
+  if (!onlyUpgrade) {
+    const starterName = "@example/field-service"
+    const template = await new Bun.Archive(
+      {
+        "package/package.json": JSON.stringify({ name: starterName, version }),
+        "package/starter.json": JSON.stringify({
+          version: 1,
+          applications: {},
+          services: {},
+          roles: {},
+          files: ["src/field.ts"],
+        }),
+        "package/files/src/field.ts": "export const service = 'repairs'",
+      },
+      { compress: "gzip" },
+    ).bytes()
+    blobs.set(starterName, template)
+    const init = ["init", "repairs", "--template", starterName]
+    assert.match(await cli(true, ...init), /Review the starter/)
+    assert.match(await cli(false, "review", starterName), /src\/field.ts/)
+    await cli(false, ...init, "--trust", integrity(template), "--dry-run")
+    assert(!(await Bun.file(cwd + "/repairs/vern.json").exists()))
+    await cli(false, ...init, "--trust", integrity(template))
+    assert.match(readFileSync(cwd + "/repairs/src/field.ts", "utf8"), /repairs/)
+    const payload: Record<string, string> = {}
+    for (const key of ["vern.json", "vern.mjs", "package.json"])
+      payload["package/" + key] = readFileSync("examples/community/" + key, "utf8")
+    payload["package/vern.json"] = JSON.stringify({
+      ...JSON.parse(payload["package/vern.json"]),
+      runtime: { actions: [] },
+    })
+    payload["package/runtime.mjs"] = "export default {id:'audit',setup(){}}"
+    const plugin = await new Bun.Archive(payload, { compress: "gzip" }).bytes()
+    blobs.set(community, plugin)
+    assert.match(await cli(true, "install", community), /Executable plugin/)
+    assert.match(await cli(false, "search", "audit"), /vern-plugin-audit/)
+    assert.match(await cli(false, "review", community), /contribute/)
+    const trusted = ["install", community, "--trust", integrity(plugin)]
+    await cli(false, ...trusted)
+    assert(!(await Bun.file(cwd + "/plugins/audit.json").exists()))
+    await cli(false, ...trusted, "--apply")
+    assert.equal(await Bun.file(cwd + "/src/plugins/audit.mjs").text(), payload["package/runtime.mjs"])
+    assert.match(await cli(false, "inspect"), /install for sample/)
+    pluginVersion = "1.1.0"
+    for (const key of ["package/package.json", "package/vern.json"]) {
+      payload[key] = JSON.stringify({ ...JSON.parse(payload[key]), version: pluginVersion })
+    }
+    const updated = await new Bun.Archive(payload, { compress: "gzip" }).bytes()
+    blobs.set(community, updated)
+    assert.match(await cli(true, ...trusted, "--apply"), /Executable plugin/)
+    await cli(false, "install", community, "--trust", integrity(updated), "--apply")
+    assert.match(await cli(false, "inspect"), /upgrade for sample/)
+    await cli(false, "generate", "service", "audit-log", "--using", "event", "--apply")
+    await cli(false, "remove", "audit", "--apply")
   }
-  const updated = await new Bun.Archive(payload, { compress: "gzip" }).bytes()
-  blobs.set(community, updated)
-  assert.match(await cli(true, ...trusted, "--apply"), /Executable plugin/)
-  await cli(false, "install", community, "--trust", integrity(updated), "--apply")
-  assert.match(await cli(false, "inspect"), /upgrade for sample/)
-  await cli(false, "generate", "service", "audit-log", "--using", "event", "--apply")
-  await cli(false, "remove", "audit", "--apply")
   const getState = () => JSON.parse(readFileSync(cwd + "/.vern/state.json", "utf8"))
   async function prepare() {
     for (const name of [...platformPackages, "create-vern"]) {
@@ -119,17 +151,21 @@ try {
   assert.equal(getState().version, version)
   await cli(false, "doctor")
   assert.equal((await cli(false, "--version")).trim(), version)
-  // Exercise Bun's registry installer with a second patch and no workspace overrides.
-  const root = await Bun.file(cwd + "/package.json").json()
-  delete root.workspaces
-  await Bun.write(cwd + "/package.json", JSON.stringify(root))
-  version = version.replace(/\d+$/, (v) => String(Number(v) + 1))
-  await prepare()
-  await cli(false, "upgrade", "--apply")
-  assert.equal(getState().version, version)
-  await cli(false, "doctor")
-  assert.equal((await cli(false, "--version")).trim(), version)
-  console.log("Passed third-party hook trust, plugin generator, and coordinated local registry upgrade")
+  if (!onlyUpgrade) {
+    // Exercise Bun's registry installer with a second patch and no workspace overrides.
+    const root = await Bun.file(cwd + "/package.json").json()
+    delete root.workspaces
+    await Bun.write(cwd + "/package.json", JSON.stringify(root))
+    version = version.replace(/\d+$/, (v) => String(Number(v) + 1))
+    await prepare()
+    await cli(false, "upgrade", "--apply")
+    assert.equal(getState().version, version)
+    await cli(false, "doctor")
+    assert.equal((await cli(false, "--version")).trim(), version)
+    console.log(
+      "Passed third-party hook trust, plugin generator, and coordinated local registry upgrade",
+    )
+  }
 } finally {
   server.stop(true)
 }

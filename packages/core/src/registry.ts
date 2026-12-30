@@ -12,6 +12,9 @@ export const platformPackages = [
   "react",
   "runtime",
   "sdk",
+  "ui",
+  "database",
+  "workflow",
 ].map((k) => "@vernjs/" + k)
 export function registryUrl(value = process.env.VERN_REGISTRY || "https://registry.npmjs.org/") {
   const url = new URL(value)
@@ -111,7 +114,7 @@ async function execute(code: string, context: unknown) {
     rmSync(tmp, { recursive: true, force: true })
   }
 }
-export async function fetchPlugin(
+export async function fetchPluginPackage(
   registry: string,
   release: Release,
   config: Config,
@@ -122,21 +125,28 @@ export async function fetchPlugin(
   const manifest = plugin.parse(JSON.parse((await files.get("package/vern.json")?.text()) ?? "null"))
   if (manifest.version !== release.version) throw Error("Plugin version mismatch")
   const hook = files.get("package/vern.mjs")
-  if (!hook) return manifest
+  if (!hook && !manifest.runtime) return { manifest, runtimeCode: undefined }
   if (trust !== release.dist.integrity)
     throw Error(
-      "Executable plugin. Review package/vern.mjs before granting local code execution with --trust " +
+      "Executable plugin. Review package/vern.mjs and runtime.mjs before granting local code execution with --trust " +
         release.dist.integrity,
     )
-  const result = plugin.parse(
-    await execute(await hook.text(), {
-      event: previous ? "upgrade" : "install",
-      previous,
-      manifest,
-      workspace: config,
-    }),
-  )
+  const result = !hook
+    ? manifest
+    : plugin.parse(
+        await execute(await hook.text(), {
+          event: previous ? "upgrade" : "install",
+          previous,
+          manifest,
+          workspace: config,
+        }),
+      )
   if (result.id !== manifest.id || result.version !== manifest.version)
     throw Error("Hook changed plugin identity")
-  return result
+  const runtimeCode = result.runtime ? await files.get("package/runtime.mjs")?.text() : undefined
+  if (result.runtime && !runtimeCode?.trim()) throw Error("Missing runtime.mjs")
+  return { manifest: result, runtimeCode }
+}
+export async function fetchPlugin(...args: Parameters<typeof fetchPluginPackage>) {
+  return (await fetchPluginPackage(...args)).manifest
 }

@@ -1,0 +1,12 @@
+{
+  "id": "ai-agent",
+  "sdk": 1,
+  "version": "1.0.0",
+  "description": "Stream chat from a configured chat completions endpoint",
+  "runtime": {
+    "actions": ["chat"],
+    "access": { "network": ["AI_CHAT_URL"], "tools": ["ai-agent.utc-time"] }
+  },
+  "env": ["AI_CHAT_URL", "AI_MODEL", "AI_API_KEY"],
+  "roles": { "chat-user": { "scope": "organization", "permissions": ["ai-agent:run-chat"] } }
+}

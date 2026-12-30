@@ -1,3 +1,8 @@
+export * from "./starter"
+import type { StarterFiles } from "./starter"
+import { platformPackages } from "./registry"
+import { architecture } from "./architecture"
+import { importDim } from "./dim"
 import {
   existsSync,
   readFileSync,
@@ -15,6 +20,8 @@ import {
   id,
   plugin,
   permissionsFor,
+  resolvePlugins,
+  dependents,
   type Config,
   type Operation,
   type Plugin,
@@ -44,9 +51,12 @@ function read(root: string, file: string) {
 export function inspect(root: string, source?: Config, staged?: Plugin) {
   const config = schema.parse(source ?? JSON.parse(read(root, "vern.json") ?? "null"))
   const view = structuredClone(config)
-  const providers = new Map<string, string>(),
-    env = new Set<string>(),
-    ordered: Plugin[] = []
+  for (const key of config.application?.screens ?? [])
+    assert(Object.hasOwn(config.applications, key), "Unknown custom screen " + key)
+  const env = new Set<string>()
+  delete view.modules
+  delete view.subscriptions
+  delete view.metrics
   const waiting = config.plugins.map((key) => {
     const p =
       official.find((p) => p.id === key) ??
@@ -54,28 +64,43 @@ export function inspect(root: string, source?: Config, staged?: Plugin) {
         ? staged
         : plugin.parse(JSON.parse(read(root, "plugins/" + key + ".json") ?? "null")))
     assert(p.id === key, "Plugin id mismatch")
-    for (const cap of p.provides) {
-      assert(!providers.has(cap), "Conflicting provider " + cap)
-      providers.set(cap, key)
-    }
     return p
   })
-  assert(new Set(config.plugins).size === waiting.length, "Duplicate plugin")
-  while (waiting.length) {
-    const index = waiting.findIndex((p) =>
-      p.requires.every((cap) => ordered.some((q) => q.provides.includes(cap))),
-    )
-    assert(
-      index >= 0,
-      "Missing capability or cycle: " + waiting.map((p) => p.id + " needs " + p.requires),
-    )
-    const [p] = waiting.splice(index, 1)
-    ordered.push(p)
+  const { ordered, dependencies, providers } = resolvePlugins(waiting)
+  const scoped = new Set(ordered.filter((p) => p.tenant).map((p) => p.id))
+  for (const p of ordered) {
+    const requires = dependencies.get(p.id)!.filter((key) => scoped.has(key))
+    if (requires.length && !p.tenant) throw Error(p.id + " must declare tenant policy for " + requires)
+    if (p.tenant) {
+      assert(
+        ![...Object.values(p.apps), ...Object.values(p.roles)].some((r) => r.scope === "platform"),
+        "Tenant plugin cannot grant platform access",
+      )
+      ;(view.modules ??= []).push({
+        id: p.id,
+        description: p.description,
+        requires,
+        ...p.tenant,
+        services: Object.keys(p.services),
+        apps: Object.keys(p.apps),
+        roles: Object.keys(p.roles),
+      })
+    }
+    assert(p.id !== "records" || !p.runtime, "Reserved event namespace records")
+    for (const event of new Set(p.runtime?.subscriptions)) {
+      assert(
+        event.startsWith(p.id + ".") || p.runtime?.access?.events.includes(event),
+        "Declare access to " + event,
+      )
+      ;(view.subscriptions ??= []).push({ plugin: p.id, event })
+    }
     for (const key of p.env) {
       assert(
         !["BETTER_AUTH_SECRET", "APP_URL", "DATABASE_URL", "POSTGRES_PASSWORD", "SQLITE_PATH"].includes(
           key,
-        ) && !env.has(key),
+        ) &&
+          !key.startsWith("VERN_") &&
+          !env.has(key),
         "Conflicting env " + key,
       )
       env.add(key)
@@ -107,7 +132,23 @@ export function inspect(root: string, source?: Config, staged?: Plugin) {
   }
   for (const [key, s] of Object.entries(view.services))
     assert(Object.keys(s.fields).length && s.database, "Expected persistent fields for " + key)
+  for (const p of ordered)
+    for (const metric of p.metrics ?? []) {
+      assert(!view.metrics?.some((m) => m.id === metric.id), "Duplicate metric " + metric.id)
+      const service = view.services[metric.service]
+      assert(
+        service &&
+          metric.label.en &&
+          (metric.aggregate === "count"
+            ? !metric.field
+            : metric.field && service.fields[metric.field] === "number"),
+        "Invalid metric " + metric.id,
+      )
+      ;(view.metrics ??= []).push({ ...metric, plugin: p.id })
+    }
   const permissions = permissionsFor(view)
+  for (const p of ordered)
+    for (const action of p.runtime?.actions ?? []) permissions.push(p.id + ":run-" + action)
   for (const [key, r] of Object.entries(view.roles))
     for (const perm of r.permissions) {
       const scope =
@@ -123,11 +164,16 @@ export function inspect(root: string, source?: Config, staged?: Plugin) {
 function edit(root: string, action: Operation) {
   const { config: c, view, ordered } = inspect(root)
   switch (action.op) {
+    case "import-dim":
+      importDim(c, view, action.model)
+      break
     case "add":
       c.plugins.push(action.plugin)
       break
     case "remove":
       assert(c.plugins.includes(action.plugin), "Missing plugin")
+      const blocked = dependents(resolvePlugins(ordered).dependencies, action.plugin)
+      assert(!blocked.length, "Required by " + blocked.join(", "))
       c.plugins = c.plugins.filter((p) => p !== action.plugin)
       break
     case "grant":
@@ -170,14 +216,22 @@ function edit(root: string, action: Operation) {
   }
   return c
 }
-export type Acquisition = { manifest: Plugin; name: string; integrity: string; registry: string }
+export type Acquisition = {
+  runtimeCode?: string
+  manifest: Plugin
+  name: string
+  integrity: string
+  registry: string
+}
 export function plan(
   root: string,
   request: Operation = { op: "sync" },
   seed?: Config,
   acquired?: Acquisition,
+  starter?: StarterFiles,
 ) {
   const action = operation.parse(request)
+  assert(!starter || seed, "Starter files are only allowed during creation")
   const previous = read(root, ".vern/state.json")
   const state = JSON.parse(previous ?? '{"owned":{},"plugins":{}}')
   assert(seed ? !previous : !!previous, "Workspace state mismatch")
@@ -185,7 +239,13 @@ export function plan(
   const hashes: Record<string, string> = {}
   const changes: { file: string; before: string | null; after: string | null }[] = []
   const hash = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex")
+  const seeded = new Set<string>()
   const put = (file: string, after: string | null, managed = false) => {
+    if (starter && Object.hasOwn(starter.files, file)) {
+      assert(!managed, "Starter conflicts with managed file " + file)
+      after = starter.files[file]
+      seeded.add(file)
+    }
     const before = read(root, file)
     if (managed) {
       if (before !== null) assert(state.owned[file] === hash(before), "Managed file changed: " + file)
@@ -195,7 +255,7 @@ export function plan(
   }
   const sources = { ...state.sources }
   if (acquired) {
-    const { manifest, ...origin } = acquired
+    const { manifest, runtimeCode, ...origin } = acquired
     const key = manifest.id
     assert(!official.some((p) => p.id === key), "Official plugin ID")
     const file = "plugins/" + key + ".json"
@@ -205,8 +265,20 @@ export function plan(
       assert(!read(root, file) || hash(read(root, file)!) === old.hash, "Local plugin edited")
       assert(Bun.semver.order(manifest.version, old.version) > 0, "Already installed or downgrade")
     } else assert(read(root, file) === null, "Local manifest already exists")
+    if (manifest.runtime) {
+      assert(runtimeCode?.trim(), "Expected runtime.mjs")
+      const entry = "src/plugins/" + key + ".mjs"
+      const current = read(root, entry)
+      assert(current === null || old?.runtimeHash === hash(current), "Local runtime edited")
+      put(entry, runtimeCode!)
+    }
     put(file, json(manifest))
-    sources[key] = { ...origin, version: manifest.version, hash: hash(json(manifest)) }
+    sources[key] = {
+      ...origin,
+      runtimeHash: runtimeCode ? hash(runtimeCode) : undefined,
+      version: manifest.version,
+      hash: hash(json(manifest)),
+    }
   }
   const notes: string[] = []
   const versions = Object.fromEntries(ordered.map((p) => [p.id, p.version]))
@@ -223,8 +295,33 @@ export function plan(
           notes.push(p.id + " " + m.notice)
     }
   }
-  const output = files(view, env, version)
+  const runtimeSources: string[] = []
+  const runtimes = ordered
+    .filter((p) => p.runtime)
+    .map((p) => {
+      const bundled = !!sources[p.id]?.runtimeHash
+      const entry = "src/plugins/" + p.id + (bundled ? ".mjs" : ".ts")
+      const code = acquired?.manifest.id === p.id ? acquired.runtimeCode : read(root, entry)
+      assert(code?.trim(), "Missing runtime " + entry)
+      if (bundled) assert(hash(code!) === sources[p.id].runtimeHash, "Local runtime edited")
+      runtimeSources.push(hash(code!))
+      const access = p.runtime!.access
+      for (const key of access?.network ?? [])
+        assert(p.env.includes(key), "Undeclared network URL " + key)
+      return { id: p.id, actions: p.runtime!.actions, env: p.env, entry, access }
+    })
+  const output = files(view, env, version, runtimes)
+  if (runtimes.length && (action.op === "add" || acquired))
+    notes.push("Review trusted gateway code: " + runtimes.map((r) => r.entry).join(", "))
   // Extension points are created once. Removing a plugin leaves user modules on disk.
+  if (view.application?.worker && read(root, "src/events.ts") === null)
+    put(
+      "src/events.ts",
+      `import type { BusinessEvent } from "@vernjs/runtime"
+// Events can be retried. Deduplicate downstream work by tenant and event ID.
+export default function handle(_event: BusinessEvent) {}
+`,
+    )
   const serverImports: string[] = [],
     browserImports: string[] = []
   for (const [index, key] of Object.keys(view.services).entries()) {
@@ -243,7 +340,8 @@ export function plan(
       key +
       "</p>\n}\n"
     const home = read(root, file)
-    if (home === null || (action.op === "upgrade" && home === legacyHome))
+    const custom = view.application?.screens.includes(key)
+    if ((seed || !custom) && (home === null || (action.op === "upgrade" && home === legacyHome)))
       put(file, "export default function Home(_props: {tenant:string}) { return null }\n")
     browserImports.push("import App" + index + " from '../apps/" + key + "/index'")
   }
@@ -264,6 +362,7 @@ export function plan(
 
   if (seed || upgrade) {
     const pkg = seed ? output.pkg : JSON.parse(read(root, "package.json")!)
+    pkg.devDependencies["@tailwindcss/vite"] ??= output.pkg.devDependencies["@tailwindcss/vite"]
     for (const field of ["dependencies", "devDependencies"] as const)
       for (const key of Object.keys(output.pkg[field]))
         if (key.startsWith("@vernjs/")) pkg[field][key] = version
@@ -296,6 +395,16 @@ export function plan(
         put("Dockerfile", output.once.Dockerfile)
       notes.push("Review custom src/server.ts routes before switching to the new gateway.")
     }
+    for (const [name, value] of Object.entries(starter?.dependencies ?? {})) {
+      assert(
+        !Object.hasOwn(pkg.dependencies, name) && !Object.hasOwn(pkg.devDependencies, name),
+        "Reserved dependency " + name,
+      )
+      pkg.dependencies[name] = value === "framework" ? version : value
+    }
+    if (upgrade)
+      for (const name of Object.keys(pkg.dependencies))
+        if (platformPackages.includes(name)) pkg.dependencies[name] = version
     put("package.json", json(pkg))
   }
   if (upgrade && Bun.semver.order(state.version, "1.1.1") < 0) {
@@ -315,9 +424,11 @@ export function plan(
     )
       put(file, null, true)
   }
+  if (starter)
+    for (const file of Object.keys(starter.files)) if (!seeded.has(file)) put(file, starter.files[file])
   put("vern.json", json(config))
   put(".vern/state.json", json({ version, plugins: versions, owned: hashes, sources }))
-  const digest = hash(json({ action, changes, notes, ordered, config }))
+  const digest = hash(json({ action, changes, notes, ordered, config, runtimeSources }))
   function apply() {
     if (!seed) assert(plan(root, action, undefined, acquired).digest === digest, "Stale plan")
     const done: typeof changes = []
@@ -339,17 +450,25 @@ export function plan(
   }
   return { digest, notes, paths: changes.map((x) => x.file), changes, apply }
 }
-export function create(root: string, config: Config) {
+export function create(root: string, config: Config, starter?: StarterFiles) {
   mkdirSync(root, { recursive: true })
   assert(readdirSync(root).length === 0, "Destination must be empty")
-  plan(root, { op: "sync" }, config).apply()
+  plan(root, { op: "sync" }, config, undefined, starter).apply()
 }
-export function doctor(root: string) {
+export function doctor(root: string, checkArchitecture = false) {
   const { view, env } = inspect(root)
-  const missing = ["package.json", "src/server.ts", ".vern/run.ts", "vern.config.ts"].filter(
-    (p) => !read(root, p),
-  )
+  const missing = [
+    ...(view.application
+      ? ["src/application.ts", ...view.application.screens.map((key) => "apps/" + key + "/index.tsx")]
+      : []),
+    ...(view.application?.worker ? ["src/events.ts"] : []),
+    "package.json",
+    "src/server.ts",
+    ".vern/run.ts",
+    "vern.config.ts",
+  ].filter((p) => !read(root, p))
   const pkg = JSON.parse(read(root, "package.json") ?? "{}")
+  const violations = checkArchitecture ? architecture(root, view) : []
   const drift = plan(root).paths
   for (const field of ["dependencies", "devDependencies"] as const) {
     const deps = files(view, env, version).pkg[field]
@@ -357,7 +476,8 @@ export function doctor(root: string) {
       if (key.startsWith("@vernjs/") && pkg[field]?.[key] !== value) drift.push("package.json " + key)
   }
   return {
-    ok: !missing.length && !drift.length,
+    ok: !missing.length && !drift.length && !violations.length,
+    violations,
     missing,
     drift,
     requiredEnv: env,
