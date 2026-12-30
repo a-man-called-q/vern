@@ -1,0 +1,17 @@
+{
+  "name": "vern-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun astro dev",
+    "build": "bun --bun astro build && bun check.mjs",
+    "preview": "bun --bun astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.4",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@lucide/astro": "^1.96.0",
+    "astro": "^7.5.4"
+  }
+}

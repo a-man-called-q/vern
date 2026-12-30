@@ -1,17 +1,53 @@
+import type { Presentation } from "@vernjs/sdk"
+import { Approval, Subscriptions, TenantPage, strings, type Section } from "./modules"
 import React, { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router"
-import { styles } from "./styles"
+import {
+  Brand,
+  LogOut,
+  AppShell,
+  Button,
+  DataTable,
+  PasswordInput,
+  AuthLayout,
+  SelectField,
+  type Branding,
+  Switch,
+  NumberInput,
+  CurrencyInput,
+  DatePicker,
+  FormActions,
+  Sheet,
+  NavigationGroup,
+  Input,
+  NavItem,
+  Page,
+  Plus,
+  VernUI,
+} from "@vernjs/ui"
 
 type Account = {
-  user: { name: string; email: string }
+  modules?: boolean
+  analytics?: boolean
+  user: {
+    name: string
+    email: string
+    memberships: { tenant: string; roles: string[] }[]
+    platform: string[]
+  }
   apps: { name: string; tenant: string; links: string[] }[]
   services: Record<string, { fields: Record<string, string> }>
   permissions: Record<string, string[]>
   platform: string[]
   roles: string[]
 }
-type Screens = Record<string, React.ComponentType<{ tenant: string }>>
+export type WorkspaceScreenProps = {
+  tenant: string
+  membership: React.ReactNode
+  shell: (nav: React.ReactNode, section: string, body: React.ReactNode) => React.ReactNode
+}
+type Screens = Record<string, React.ComponentType<WorkspaceScreenProps>>
 type Row = { id: string; data: Record<string, unknown> }
 const title = (s: string) => s.replaceAll("-", " ").replace(/^./, (c) => c.toUpperCase())
 const destination = (a: Account["apps"][number]) => "/apps/" + a.name + "/?tenant=" + a.tenant
@@ -43,57 +79,6 @@ async function api(url: string, data?: unknown) {
     )
   return res.json()
 }
-function Brand({ name }: { name: string }) {
-  return (
-    <div className="v-brand">
-      <svg width="28" height="26" viewBox="0 0 28 26" aria-hidden="true">
-        <path fill="currentColor" d="M0 2h7.5l7 15-3.6 7H10zm10.5 0H18l-3.8 8zM21 2h7L17.5 24h-4z" />
-      </svg>
-      {title(name)}
-    </div>
-  )
-}
-function Password({ invite }: { invite: boolean }) {
-  const [shown, toggle] = useState(false)
-  return (
-    <div className="v-field">
-      <label htmlFor="password">{invite ? "New password" : "Password"}</label>
-      <div className="v-password">
-        <input
-          id="password"
-          name="password"
-          type={shown ? "text" : "password"}
-          required
-          autoComplete={invite ? "new-password" : "current-password"}
-          minLength={invite ? 12 : undefined}
-          maxLength={128}
-          placeholder={invite ? "At least 12 characters" : undefined}
-        />
-        <button
-          type="button"
-          className="v-text"
-          aria-label={shown ? "Hide password" : "Show password"}
-          onClick={() => toggle(!shown)}
-        >
-          <svg
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M2 12Q12 -4 22 12Q12 28 2 12Z" />
-            <circle cx="12" cy="12" r="3" />
-            {shown && <path d="M3 3L21 21" />}
-          </svg>
-        </button>
-      </div>
-    </div>
-  )
-}
 function useAction() {
   const [busy, wait] = useState(false),
     [error, fail] = useState("")
@@ -116,12 +101,12 @@ function useAction() {
   return { busy, error, fail, submit }
 }
 function Auth({
-  name,
+  brand,
   ready,
   problem,
   onLogin,
 }: {
-  name: string
+  brand: Branding
   ready: boolean
   problem: string
   onLogin: () => Promise<void>
@@ -130,68 +115,82 @@ function Auth({
     [created, success] = useState(false)
   const { busy, error, fail, submit } = useAction()
   return (
-    <div className="v-auth" aria-busy={!ready} style={{ visibility: ready ? "visible" : "hidden" }}>
-      <div className="v-box">
-        <Brand name={name} />
-        <h1>{invite ? "Accept invitation" : "Sign in"}</h1>
-        <form
-          key={String(invite)}
-          onSubmit={submit(async (values) => {
-            if (invite) {
-              await api("accept", values)
-              mode(false)
-              success(true)
-              return
-            }
-            success(false)
-            await api("auth/sign-in/email", values)
-            await onLogin()
-          })}
-        >
-          {invite ? (
-            <label>
-              Invitation code
-              <input required name="token" autoComplete="one-time-code" />
-            </label>
-          ) : (
-            <label>
-              Email
-              <input required type="email" name="email" autoComplete="username" autoCapitalize="none" />
-            </label>
-          )}
-          <Password invite={invite} />
-          <button className="v-primary" disabled={busy || !ready}>
-            {invite ? "Create account" : "Sign in"}
-          </button>
-        </form>
-        <div className="v-message" role="status">
-          {error || problem ? (
-            <span className="v-error">{error || problem}</span>
-          ) : created ? (
-            "Account created. Sign in with your email."
-          ) : null}
-        </div>
-        <button
-          className="v-text v-switch"
-          disabled={busy}
-          onClick={() => {
-            mode(!invite)
-            fail("")
-            success(false)
-          }}
-        >
-          {invite ? "Back to sign in" : "Use an invitation code"}
-        </button>
+    <AuthLayout brand={brand}>
+      <h1 className={invite ? "" : "v-sr"}>{invite ? "Accept invitation" : "Sign in"}</h1>
+      <form
+        key={String(invite)}
+        onSubmit={submit(async (values) => {
+          if (invite) {
+            await api("accept", values)
+            mode(false)
+            success(true)
+            return
+          }
+          success(false)
+          await api("auth/sign-in/email", values)
+          await onLogin()
+        })}
+      >
+        {invite ? (
+          <label>
+            Invitation code
+            <Input disabled={!ready} required name="token" autoComplete="one-time-code" />
+          </label>
+        ) : (
+          <label>
+            Email
+            <Input
+              disabled={!ready}
+              required
+              type="email"
+              name="email"
+              autoComplete="username"
+              autoCapitalize="none"
+            />
+          </label>
+        )}
+        <PasswordInput
+          disabled={!ready}
+          name="password"
+          label={invite ? "New password" : "Password"}
+          autoComplete={invite ? "new-password" : "current-password"}
+          required
+          minLength={invite ? 12 : undefined}
+          maxLength={128}
+          placeholder={invite ? "At least 12 characters" : undefined}
+        />
+        <Button disabled={busy || !ready}>{invite ? "Create account" : "Sign in"}</Button>
+      </form>
+      <div className="v-message" role="status">
+        {error || problem ? (
+          <span className="v-error">{error || problem}</span>
+        ) : created ? (
+          "Account created. Sign in with your email."
+        ) : null}
       </div>
-    </div>
+      <Button
+        variant="ghost"
+        className="v-switch"
+        disabled={busy}
+        onClick={() => {
+          mode(!invite)
+          fail("")
+          success(false)
+        }}
+      >
+        {invite ? "Back to sign in" : "Use an invitation code"}
+      </Button>
+    </AuthLayout>
   )
 }
 function Records({
+  resource,
   service,
   path,
   fields,
   permissions,
 }: {
+  resource?: NonNullable<Presentation["resources"]>[string]
   service: string
   path: string
   fields: Record<string, string>
@@ -199,12 +198,30 @@ function Records({
 }) {
   const [rows, list] = useState<Row[]>(),
     [problem, report] = useState(""),
-    [editing, edit] = useState(false),
-    [detail, open] = useState("")
+    [editing, edit] = useState(false)
   const { busy, error, fail, submit } = useAction()
   const readable = permissions.includes(service + ":read")
-  const columns = Object.keys(fields)
-  const action = service === "orders" ? "Create order" : "Create record"
+  const meta = resource?.fields ?? {}
+  const columns = Object.keys(fields).sort(
+    (a, b) => (meta[a]?.order ?? Infinity) - (meta[b]?.order ?? Infinity),
+  )
+  const fieldTitle = (k: string) =>
+    (meta[k]?.label ?? title(k)) + (meta[k]?.unit ? " (" + meta[k].unit + ")" : "")
+  const plural = resource?.label ?? title(service)
+  const singular = resource?.singular ?? plural.toLowerCase().replace(/s$/, "")
+  const action = "Create " + singular
+  const create = permissions.includes(service + ":create") ? (
+    <Button onClick={() => edit(true)}>
+      <Plus />
+      New {singular}
+    </Button>
+  ) : null
+  const close = () => {
+    if (!busy) {
+      edit(false)
+      fail("")
+    }
+  }
   useEffect(() => {
     let active = true
     if (readable)
@@ -221,113 +238,96 @@ function Records({
   }, [path, readable])
   return (
     <section>
-      <div className="v-heading">
-        <h1>{title(service)}</h1>
-        {permissions.includes(service + ":create") && !editing && (
-          <button className="v-primary" onClick={() => edit(true)}>
-            {service === "orders" ? "New order" : "New record"}
-          </button>
-        )}
-      </div>
       {editing && (
-        <form
-          className="v-edit"
-          onSubmit={submit(async (values) => {
-            const data = Object.fromEntries(
-              Object.entries(values).map(([k, v]) => [
-                k,
-                fields[k] === "number" ? Number(v) : fields[k] === "boolean" ? v === "true" : v,
-              ]),
-            )
-            const { id } = await api(path, data)
-            if (readable) list((old) => [{ id, data }, ...(old ?? [])].slice(0, 200))
-            edit(false)
-          })}
-        >
-          {Object.entries(fields).map(([k, t]) => (
-            <label key={k}>
-              {title(k)}
-              {t === "boolean" ? (
-                <select name={k}>
-                  <option value="false">No</option>
-                  <option value="true">Yes</option>
-                </select>
-              ) : (
-                <input
-                  name={k}
-                  required
-                  type={t === "number" ? "number" : "text"}
-                  step={t === "number" ? "any" : undefined}
-                />
-              )}
-            </label>
-          ))}
-          <div className="v-actions">
-            <button className="v-primary" disabled={busy}>
-              {action}
-            </button>
-            <button
-              className="v-text"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                edit(false)
-                fail("")
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-          {error && (
-            <span role="alert" className="v-error">
-              {error}
-            </span>
-          )}
-        </form>
-      )}
-      {readable && (
-        <div className="v-table" aria-label={title(service)} role="region">
-          <div
-            className="v-grid"
-            style={{ gridTemplateColumns: "repeat(" + columns.length + ", minmax(110px,1fr)) 24px" }}
+        <Sheet title={"New " + singular} onClose={close}>
+          <form
+            className="v-edit"
+            onSubmit={submit(async (values) => {
+              const data = Object.fromEntries(
+                columns.map((k) => [
+                  k,
+                  fields[k] === "number"
+                    ? Number(values[k])
+                    : fields[k] === "boolean"
+                      ? values[k] === "on"
+                      : values[k],
+                ]),
+              )
+              const created = await api(path, data)
+              if (readable) list((old) => [{ ...created, data }, ...(old ?? [])].slice(0, 200))
+              edit(false)
+            })}
           >
-            {columns.map((k) => (
-              <strong key={k}>{title(k)}</strong>
-            ))}
-            <span />
-            {!rows?.length && (
-              <div className="v-empty" role="status">
-                {problem ||
-                  (!rows
-                    ? "Loading records"
-                    : service === "orders"
-                      ? "No orders yet"
-                      : "No records yet")}
-              </div>
+            {columns.map((k) => {
+              const control = meta[k]?.control
+              return (
+                <label key={k}>
+                  {fieldTitle(k)}
+                  {fields[k] === "boolean" ? (
+                    <Switch name={k} />
+                  ) : fields[k] === "number" ? (
+                    control === "currency" ? (
+                      <CurrencyInput name={k} currency={meta[k].currency} required />
+                    ) : (
+                      <NumberInput name={k} required />
+                    )
+                  ) : control === "date" ? (
+                    <DatePicker name={k} required />
+                  ) : (
+                    <Input name={k} required />
+                  )}
+                </label>
+              )
+            })}
+            <FormActions>
+              <Button variant="outline" type="button" disabled={busy} onClick={close}>
+                Cancel
+              </Button>
+              <Button disabled={busy}>{action}</Button>
+            </FormActions>
+            {error && (
+              <span role="alert" className="v-error">
+                {error}
+              </span>
             )}
-            {rows?.map((r) => (
-              <React.Fragment key={r.id}>
-                <button
-                  className="v-row"
-                  aria-expanded={detail === r.id}
-                  onClick={() => open(detail === r.id ? "" : r.id)}
-                >
-                  {columns.map((k) => (
-                    <span key={k}>{String(r.data[k] ?? "")}</span>
-                  ))}
-                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="m5 3 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                </button>
-                {detail === r.id && (
-                  <div className="v-detail">
-                    Record ID <code>{r.id}</code>
-                  </div>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
+          </form>
+        </Sheet>
+      )}
+      {!readable ? (
+        create
+      ) : rows?.length === 0 ? (
+        <div className="v-blank">
+          <h2>No {plural.toLowerCase()} yet</h2>
+          {create}
         </div>
+      ) : (
+        <DataTable<Row>
+          label={plural}
+          actions={create}
+          data={rows ?? []}
+          getRowId={(r) => r.id}
+          columns={columns.map((k) => ({
+            header: fieldTitle(k),
+            accessorFn: (r: Row) => r.data[k],
+            cell: ({ getValue }) => {
+              const value = getValue()
+              if (typeof value === "boolean") return value ? "Yes" : "No"
+              if (typeof value === "number" && meta[k]?.control === "currency")
+                return new Intl.NumberFormat(undefined, {
+                  style: "currency",
+                  currency: meta[k].currency ?? "IDR",
+                }).format(value)
+              return String(value ?? "")
+            },
+          }))}
+          empty={problem || (!rows ? "Loading records" : "No " + plural.toLowerCase() + " yet")}
+          detail={(r) => (
+            <>
+              Record ID <code>{r.id}</code>
+              <Approval path={path} row={r} permissions={permissions} />
+            </>
+          )}
+        />
       )}
     </section>
   )
@@ -335,44 +335,44 @@ function Records({
 function Membership({ me, tenant }: { me: Account; tenant: string }) {
   const { submit, error, busy } = useAction()
   const [saved, save] = useState("")
+  const [roles, setRoles] = useState<string[]>([])
   return (
     <section>
-      <h1>Membership</h1>
       <form
         className="v-member"
         onSubmit={submit(async (v) => {
           save("")
-          await api("members/" + (tenant || v.tenant), { email: v.email, roles: [v.role] })
+          await api("members/" + (tenant || v.tenant), { email: v.email, roles })
           save("Role updated for " + v.email)
         })}
       >
         {!tenant && (
           <label>
             Organization
-            <input name="tenant" required pattern="[a-z][a-z0-9\-]*" />
+            <Input name="tenant" required pattern="[a-z][a-z0-9\-]*" />
           </label>
         )}
         <label>
           Account email
-          <input name="email" type="email" required />
+          <Input name="email" type="email" required />
         </label>
-        <label>
-          Role
-          <select name="role" required defaultValue="">
-            <option value="" disabled>
-              Choose a role
-            </option>
-            {me.roles.map((r) => (
-              <option key={r} value={r}>
-                {title(r)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <fieldset>
+          <legend>Organization roles</legend>
+          {me.roles.map((r) => (
+            <label key={r}>
+              <Input
+                type="checkbox"
+                checked={roles.includes(r)}
+                onChange={(e) =>
+                  setRoles(e.target.checked ? [...roles, r] : roles.filter((k) => k !== r))
+                }
+              />
+              {title(r)}
+            </label>
+          ))}
+        </fieldset>
         <span>Replaces existing roles in this organization.</span>
-        <button disabled={busy} className="v-primary">
-          Set role
-        </button>
+        <Button disabled={busy || !roles.length}>Set roles</Button>
         <div role="status" className={error ? "v-error" : ""}>
           {error || saved}
         </div>
@@ -381,16 +381,20 @@ function Membership({ me, tenant }: { me: Account; tenant: string }) {
   )
 }
 function Dashboard({
-  name,
+  brand,
+  presentation,
   me,
   currentApp,
   screens,
+  custom,
   onExit,
 }: {
-  name: string
+  brand: Branding
+  presentation: Presentation
   me: Account
   currentApp?: string
   screens: Screens
+  custom?: boolean
   onExit: () => void
 }) {
   const current = new URL(location.href).searchParams
@@ -404,114 +408,198 @@ function Dashboard({
   const tenant = dest?.tenant || ""
   const permissions = me.permissions[tenant] || []
   const manage = permissions.includes("members:manage") || me.platform.includes("organizations:manage")
-  const service = dest?.links.find((s) => s === current.get("service")) ?? dest?.links[0]
+  const roles = tenant
+    ? (me.user.memberships.find((m) => m.tenant === tenant)?.roles ?? [])
+    : me.user.platform
+  const home = dest && presentation.home?.[dest.name]
+  const preferred =
+    home &&
+    Object.entries(home).find(([role, key]) => roles.includes(role) && dest?.links.includes(key))?.[1]
+  const service = dest?.links.find((s) => s === current.get("service")) ?? preferred ?? dest?.links[0]
+  const resources = presentation.resources ?? {}
+  const groups = new Map<string, string[]>()
+  for (const link of dest?.links ?? []) {
+    const group = resources[link]?.group ?? "Workspace"
+    groups.set(group, [...(groups.get(group) ?? []), link])
+  }
   const Screen = dest && screens[dest.name]
-  const member = manage && (!service || current.has("membership"))
+  const sections: Section[] = tenant
+    ? ["notifications"]
+    : me.platform.includes("organizations:manage")
+      ? ["subscriptions"]
+      : []
+  if (
+    tenant &&
+    me.modules &&
+    (permissions.includes("modules:manage") || me.platform.includes("organizations:manage"))
+  )
+    sections.push("modules")
+  if (tenant && me.analytics) sections.push("analytics")
+  if (tenant && permissions.includes("audit:view")) sections.push("audit")
+  const panel = sections.find((key) => current.get("section") === key)
+  const member = !panel && manage && (!service || current.has("membership"))
   const { submit, busy, error } = useAction()
-  return (
-    <>
-      <header>
-        <div className="v-wrap v-bar">
-          <Brand name={name} />
-          <select
-            aria-label="Application"
+  function shell(nav: React.ReactNode, section: string, body: React.ReactNode) {
+    return (
+      <AppShell
+        brand={<Brand {...brand} />}
+        nav={nav}
+        section={section}
+        tools={
+          <SelectField
+            className="v-app-picker"
+            hideLabel
+            label="Application"
+            placeholder="Choose an app"
             value={dest ? destination(dest) : ""}
-            onChange={(e) => location.assign(e.target.value)}
-          >
-            {!dest && (
-              <option value="" disabled>
-                Choose an app
-              </option>
-            )}
-            {me.apps.map((a) => (
-              <option key={destination(a)} value={destination(a)}>
-                {appLabel(a)}
-              </option>
-            ))}
-          </select>
-          <span>{me.user.email}</span>
-          <form
-            onSubmit={submit(async () => {
-              await api("auth/sign-out", {})
-              onExit()
-            })}
-          >
-            <button className="v-text" disabled={busy}>
-              Sign out
-            </button>
-          </form>
-        </div>
-      </header>
-      <div className="v-wrap v-page">
+            onChange={(value) => location.assign(value)}
+            options={me.apps.map((a) => ({ value: destination(a), label: appLabel(a) }))}
+          />
+        }
+        profile={
+          <>
+            <span className="v-avatar">{me.user.email.slice(0, 2).toUpperCase()}</span>
+            <span className="v-identity" title={me.user.email}>
+              <b>{me.user.name || me.user.email.split("@")[0]}</b>
+              <small>{roles.map(title).join(", ") || me.user.email}</small>
+            </span>
+            <form
+              onSubmit={submit(async () => {
+                await api("auth/sign-out", {})
+                onExit()
+              })}
+            >
+              <Button variant="ghost" aria-label="Sign out" title="Sign out" disabled={busy}>
+                <LogOut />
+              </Button>
+            </form>
+          </>
+        }
+      >
         {error && (
           <div role="alert" className="v-error">
             {error}
           </div>
         )}
-        {!dest ? (
-          <>
-            <h1>Applications</h1>
-            {me.apps.length ? (
-              me.apps.map((a) => (
-                <a className="v-link" key={destination(a)} href={destination(a)}>
-                  {appLabel(a)}
-                </a>
-              ))
-            ) : (
-              <p>No applications assigned.</p>
-            )}
-          </>
+        <Page>
+          {!custom && !panel && Screen && <Screen tenant={tenant} shell={shell} membership={null} />}
+          {body}
+        </Page>
+      </AppShell>
+    )
+  }
+  if (!dest)
+    return shell(
+      <NavItem active label="Applications" href={location.pathname} />,
+      "Applications",
+      <>
+        {me.apps.length ? (
+          me.apps.map((a) => (
+            <a className="v-link" key={destination(a)} href={destination(a)}>
+              {appLabel(a)}
+            </a>
+          ))
         ) : (
-          <>
-            {dest.links.length + Number(manage) > 1 && (
-              <nav>
-                {dest.links.map((s) => (
-                  <a
-                    key={s}
-                    href={destination(dest) + "&service=" + s}
-                    aria-current={!member && s === service ? "page" : undefined}
-                  >
-                    {title(s)}
-                  </a>
-                ))}
-                {manage && (
-                  <a
-                    href={destination(dest) + "&membership=1"}
-                    aria-current={member ? "page" : undefined}
-                  >
-                    Membership
-                  </a>
-                )}
-              </nav>
-            )}
-            {Screen && <Screen tenant={tenant} />}
-            {member ? (
-              <Membership tenant={tenant} me={me} />
-            ) : service ? (
-              <Records
-                service={service}
-                path={"data/" + tenant + "/" + service}
-                fields={me.services[service].fields}
-                permissions={permissions}
-              />
-            ) : (
-              <h1>{title(dest.name)}</h1>
-            )}
-          </>
+          <p>No applications assigned.</p>
         )}
-      </div>
-    </>
+      </>,
+    )
+  if (custom && Screen)
+    return (
+      <React.Suspense fallback={shell(null, "Loading", <p role="status">Loading workspace</p>)}>
+        <Screen
+          shell={shell}
+          tenant={tenant}
+          membership={
+            manage ? (
+              <>
+                <Membership me={me} tenant={tenant} />
+                {!tenant ? (
+                  <Subscriptions />
+                ) : me.modules && permissions.includes("modules:manage") ? (
+                  <TenantPage section="modules" tenant={tenant} />
+                ) : null}
+              </>
+            ) : null
+          }
+        />
+      </React.Suspense>
+    )
+  return shell(
+    <>
+      {Array.from(groups, ([label, links]) => (
+        <NavigationGroup key={label} label={label}>
+          {links.map((s) => (
+            <NavItem
+              key={s}
+              label={resources[s]?.label ?? title(s)}
+              iconKey={resources[s]?.icon ?? s}
+              href={destination(dest) + "&service=" + s}
+              active={!panel && !member && s === service}
+            />
+          ))}
+        </NavigationGroup>
+      ))}
+      {(sections.length > 0 || manage) && (
+        <NavigationGroup label="Administration">
+          {sections.map((key) => (
+            <NavItem
+              key={key}
+              label={strings()[key]}
+              iconKey={key}
+              href={destination(dest) + "&section=" + key}
+              active={key === panel}
+            />
+          ))}
+          {manage && (
+            <NavItem label="Membership" href={destination(dest) + "&membership=1"} active={member} />
+          )}
+        </NavigationGroup>
+      )}
+    </>,
+    panel
+      ? strings()[panel]
+      : member
+        ? "Membership"
+        : service
+          ? (resources[service]?.label ?? title(service))
+          : title(dest.name),
+    <>
+      {panel ? (
+        panel === "subscriptions" ? (
+          <Subscriptions />
+        ) : (
+          <TenantPage key={tenant + panel} section={panel} tenant={tenant} />
+        )
+      ) : member ? (
+        <Membership tenant={tenant} me={me} />
+      ) : service ? (
+        <Records
+          key={tenant + ":" + service}
+          resource={resources[service]}
+          service={service}
+          path={"data/" + tenant + "/" + service}
+          fields={me.services[service].fields}
+          permissions={permissions}
+        />
+      ) : null}
+    </>,
   )
 }
 export function Workspace({
+  presentation = {},
   name,
   screens,
+  custom,
   currentApp,
 }: {
+  presentation?: Presentation
   name: string
   screens: Screens
+  custom?: boolean
   currentApp?: string
 }) {
+  const brand = presentation.branding ?? { name: name.length <= 3 ? name.toUpperCase() : title(name) }
   const [me, set] = useState<Account | null>(),
     [problem, report] = useState("")
   async function load() {
@@ -526,20 +614,21 @@ export function Workspace({
     })
   }, [])
   return (
-    <div className="vern">
-      <style>{styles}</style>
+    <VernUI>
       {me ? (
         <Dashboard
-          name={name}
+          brand={brand}
+          presentation={presentation}
           me={me}
           currentApp={currentApp}
+          custom={custom}
           screens={screens}
           onExit={() => set(null)}
         />
       ) : (
-        <Auth name={name} ready={me !== undefined} problem={problem} onLogin={load} />
+        <Auth brand={brand} ready={me !== undefined} problem={problem} onLogin={load} />
       )}
-    </div>
+    </VernUI>
   )
 }
 export function mount(element: HTMLElement, name: string, screens: Screens = {}) {

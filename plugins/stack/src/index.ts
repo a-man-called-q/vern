@@ -53,6 +53,8 @@ export function initial(
         scope: "organization",
         permissions: [
           "members:manage",
+          "modules:manage",
+          "audit:view",
           ...manage,
           ...view,
           ...(records ? verbs.map((v) => "orders:" + v) : []),

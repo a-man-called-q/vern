@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
-import { processes } from "./processes"
+import { processes, type RuntimeSource } from "./processes"
 import type { Config } from "@vernjs/sdk"
-export function files(c: Config, env: string[], v: string) {
+export function files(c: Config, env: string[], v: string, runtimes: RuntimeSource[] = []) {
   const pkg = {
     name: c.name,
     private: true,
@@ -19,6 +19,7 @@ export function files(c: Config, env: string[], v: string) {
     dependencies: {
       "@vernjs/runtime": v,
       "@vernjs/react": v,
+      "@vernjs/ui": v,
       "@vernjs/sdk": v,
       react: "19.3.1",
       "react-dom": "19.3.1",
@@ -34,6 +35,7 @@ export function files(c: Config, env: string[], v: string) {
       "@types/pg": "8.23.1",
       typescript: "7.1.2",
       vite: "8.4.6",
+      "@tailwindcss/vite": "4.3.5",
       "@vitejs/plugin-react": "6.4.0",
     },
   }
@@ -42,7 +44,7 @@ export function files(c: Config, env: string[], v: string) {
 import input from "./.vern/config.json"
 export default defineConfig(input as Parameters<typeof defineConfig>[0])
 `,
-    "src/server.ts": `import { platform } from "@vernjs/runtime"
+    "src/server.ts": `import { platform,loadApplication } from "@vernjs/runtime"
 import config from "../vern.config"
 import validators from "../.vern/validators"
 import { existsSync,writeFileSync } from "node:fs"
@@ -52,7 +54,7 @@ if(command==="setup"&&!process.env.BETTER_AUTH_SECRET&&!existsSync(".env")&&proc
  writeFileSync(".env","BETTER_AUTH_SECRET="+secret+"\\n",{flag:"wx",mode:0o600})
  process.env.BETTER_AUTH_SECRET=secret
 }
-const engine=platform(config,process.env,validators)
+const engine=platform(config,process.env,validators,await loadApplication(config))
 if(command){
  try{
  if(command==="setup") await engine.migrate()
@@ -137,6 +139,6 @@ ${k === "build" ? "    outputs: ['apps/*/dist/**']" : ""}
         )
         .join(""),
   }
-  processes(c, managed)
+  processes(c, managed, runtimes)
   return { pkg, once, managed }
 }

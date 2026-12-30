@@ -19,7 +19,14 @@ jobs:
           auto-install: true
       - run: bun install --frozen-lockfile --ignore-scripts
       - run: moon run workspace:check workspace:test
+      - run: bun run docs:build
+      - name: Create an unprivileged ERP test database
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE vern LOGIN PASSWORD 'fixture'"
+          createdb -h localhost -U postgres -O vern vern
+        env:
+          PGPASSWORD: fixture
       - run: bun run test
         env:
-          VERN_TEST_POSTGRES: postgres://postgres:fixture@localhost:5432/postgres
+          VERN_TEST_POSTGRES: postgres://vern:fixture@localhost:5432/vern
       - run: bun run release:check

@@ -1,6 +1,6 @@
 {
   "name": "@vernjs/cli",
-  "version": "1.1.1",
+  "version": "1.3.0",
   "license": "MIT",
   "type": "module",
   "files": [
@@ -23,7 +23,7 @@
     "vern": "src/bin.ts"
   },
   "dependencies": {
-    "@vernjs/core": "1.1.1",
-    "@vernjs/sdk": "1.1.1"
+    "@vernjs/core": "1.3.0",
+    "@vernjs/sdk": "1.3.0"
   }
 }

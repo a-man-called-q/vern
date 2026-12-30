@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs"
 import { resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { id } from "../packages/sdk/src"
@@ -13,9 +13,12 @@ run(
   process.execPath,
   resolve("packages/create-vern/src/bin.ts"),
   name,
-  "--preset",
-  process.argv[3] || "saas",
-  ...(!process.argv[2] ? ["--port", process.env.VERN_TEST_PORT || "3000"] : []),
+  ...(process.argv[3] === "--template"
+    ? ["--template", existsSync(process.argv[4]) ? resolve(process.argv[4]) : process.argv[4]]
+    : ["--preset", process.argv[3] || "saas"]),
+  ...(!process.argv[2]
+    ? ["--port", process.env.VERN_TEST_PORT || "3000"]
+    : process.argv.slice(process.argv[3] === "--template" ? 5 : 4)),
 )
 function run(dir: string, ...cmd: string[]) {
   const r = Bun.spawnSync(cmd, { cwd: dir, stdout: "inherit", stderr: "inherit" })
@@ -40,6 +43,7 @@ run(cwd, "bun", "run", "vern", "doctor")
 run(cwd, "bun", "install", "--frozen-lockfile", "--ignore-scripts")
 if (!process.argv[2]) {
   run(cwd, "bun", "vendor/create-vern/src/bin.ts", "sample", "--preset", "internal", "--dry-run")
+  run(cwd, "bun", "vendor/create-vern/src/bin.ts", "sample", "--template", "erp", "--dry-run")
   mkdirSync(cwd + "/plugins", { recursive: true })
   writeFileSync(cwd + "/plugins/catalog.json", readFileSync("examples/catalog.json"))
   run(cwd, "bun", "run", "vern", "add", "catalog", "--apply")
@@ -47,8 +51,26 @@ if (!process.argv[2]) {
   run(cwd, "bun", "run", "build")
   run(cwd, "bun", "run", "vern", "remove", "catalog", "--apply")
   run(cwd, "bun", "run", "vern", "doctor")
+  mkdirSync(cwd + "/src/plugins", { recursive: true })
+  for (const ext of ["ts", "json"]) {
+    const file = "ai-agent." + ext
+    writeFileSync(
+      cwd + (ext === "ts" ? "/src" : "") + "/plugins/" + file,
+      readFileSync("examples/ai-agent/" + file),
+    )
+  }
+  run(cwd, "bun", "run", "vern", "add", "ai-agent", "--apply")
+  run(cwd, "bun", "run", "check")
   run(process.cwd(), process.execPath, "scripts/smoke.ts", cwd)
-  if (process.env.VERN_BROWSER_TEST) run(process.cwd(), "node", "scripts/browser.ts", cwd)
+  run(cwd, "bun", "run", "vern", "remove", "ai-agent", "--apply")
+  if (process.env.VERN_BROWSER_TEST) {
+    writeFileSync(cwd + "/plugins/expenses.json", readFileSync("examples/expenses.json"))
+    run(cwd, "bun", "run", "vern", "add", "expenses", "--apply")
+    run(cwd, "bun", "run", "vern", "doctor", "--architecture")
+    run(cwd, "bun", ".vern/run.ts", "build", "expenses")
+    run(process.cwd(), "node", "scripts/browser.ts", cwd)
+    run(cwd, "bun", "run", "vern", "remove", "expenses", "--apply")
+  }
   run(process.cwd(), process.execPath, "scripts/registry-test.ts", cwd)
 }
 console.log("Ready at " + cwd)

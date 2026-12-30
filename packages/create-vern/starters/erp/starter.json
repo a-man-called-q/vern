@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "applications": {
+    "backoffice": {
+      "scope": "organization",
+      "links": []
+    },
+    "global-admin": {
+      "scope": "platform",
+      "links": []
+    }
+  },
+  "roles": {
+    "admin": {
+      "scope": "platform",
+      "permissions": ["organizations:manage", "global-admin:open"]
+    },
+    "owner": {
+      "scope": "organization",
+      "permissions": ["members:manage", "modules:manage", "audit:view", "backoffice:open"]
+    },
+    "employee": {
+      "scope": "organization",
+      "permissions": ["backoffice:open"]
+    }
+  },
+  "services": {},
+  "application": {
+    "worker": true,
+    "screens": ["backoffice", "global-admin"],
+    "permissions": [
+      "read",
+      "cost",
+      "create",
+      "submit",
+      "approve",
+      "finance",
+      "receive",
+      "invoice",
+      "pay",
+      "inventory",
+      "ledger",
+      "audit"
+    ],
+    "models": {
+      "purchase-order": {
+        "id": "uuid",
+        "warehouse": "unit",
+        "sku": "string",
+        "quantity": "integer",
+        "price": "IDR",
+        "supplier": "string",
+        "status": "string",
+        "revision": "integer"
+      },
+      "journal": {
+        "po": "uuid",
+        "debit": "string",
+        "credit": "string",
+        "amount": "IDR"
+      },
+      "movement": {
+        "po": "uuid",
+        "quantity": "integer"
+      }
+    },
+    "workflows": {
+      "purchasing": {
+        "draft": ["submit", "edit"],
+        "submitted": ["approve", "reject"],
+        "review": ["finance", "reject"],
+        "rejected": ["revise"],
+        "approved": ["receive"],
+        "received": ["invoice"],
+        "invoiced": ["pay"],
+        "paid": []
+      }
+    },
+    "namespace": "erp"
+  },
+  "dependencies": {
+    "zod": "4.6.7",
+    "@vernjs/access": "framework"
+  },
+  "files": [
+    "README.md",
+    "apps/backoffice/index.tsx",
+    "apps/global-admin/index.tsx",
+    "src/application.ts",
+    "src/demo.ts",
+    "src/purchasing/index.ts",
+    "src/purchasing/schema.ts",
+    "src/purchasing/screen.tsx",
+    "src/purchasing/tables.ts"
+  ]
+}

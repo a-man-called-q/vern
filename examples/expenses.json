@@ -1,0 +1,29 @@
+{
+  "id": "expenses",
+  "description": "Expense requests and approval history",
+  "version": "1.0.0",
+  "sdk": 1,
+  "tenant": { "defaultEnabled": false },
+  "provides": ["expenses@1"],
+  "services": { "claims": { "approval": true, "fields": { "title": "string", "amount": "number" } } },
+  "apps": { "expenses": { "scope": "organization", "links": ["claims"] } },
+  "roles": {
+    "claimant": {
+      "scope": "organization",
+      "permissions": ["expenses:open", "claims:read", "claims:create", "claims:update"]
+    },
+    "reviewer": {
+      "scope": "organization",
+      "permissions": ["expenses:open", "claims:read", "claims:approve", "audit:view"]
+    }
+  },
+  "metrics": [
+    {
+      "id": "total-claims",
+      "service": "claims",
+      "field": "amount",
+      "aggregate": "sum",
+      "label": { "en": "Total claims", "id": "Total pengajuan" }
+    }
+  ]
+}
